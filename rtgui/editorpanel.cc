@@ -2128,6 +2128,12 @@ void EditorPanel::saveAsPressed ()
         return;
     }
 
+    // esby-hook: shared changes not applied yet to this image (TTShare): the action waits for them
+    if (tpc->esbyDeferSave([this]() { saveAsPressed(); })) {
+        setProgressStr(M("TT_SHARE_SAVE_WAITING"));
+        return;
+    }
+
     bool fnameOK = false;
     Glib::ustring fnameOut;
 
@@ -2232,6 +2238,12 @@ void EditorPanel::queueImgPressed ()
         return;
     }
 
+    // esby-hook: shared changes not applied yet to this image (TTShare): the action waits for them
+    if (tpc->esbyDeferSave([this]() { queueImgPressed(); })) {
+        setProgressStr(M("TT_SHARE_SAVE_WAITING"));
+        return;
+    }
+
     saveProfile ();
     parent->addBatchQueueJob (createBatchQueueEntry ());
 }
@@ -2280,6 +2292,12 @@ void EditorPanel::sendToExternalChanged(int)
 
 void EditorPanel::sendToExternalPressed()
 {
+    // esby-hook: shared changes not applied yet to this image (TTShare): the action waits for them
+    if (tpc->esbyDeferSave([this]() { sendToExternalPressed(); })) {
+        setProgressStr(M("TT_SHARE_SAVE_WAITING"));
+        return;
+    }
+
     const auto& options = App::get().options();
     if (options.externalEditorIndex == -1) {
         // "Other" external editor. Show app chooser dialog to let user pick.

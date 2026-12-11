@@ -61,6 +61,8 @@ protected:
     sigc::connection paramsConnection;
     bool pending;          // changes received while the window was not active
     bool focusConnected;
+    bool loading;          // state of the image being loaded, its changes not applied yet
+    void setIdle();
 
     std::set<std::string> sharedSections();
     bool isShared(const std::string& key);

@@ -945,6 +945,10 @@ ToolPanelCoordinator::~ToolPanelCoordinator ()
 {
     idle_register.destroy();
 
+    // esby-hook: a save waiting for the shared changes is dropped with the editor
+    esbySaveIdle.disconnect();
+    esbySaveTimeout.disconnect();
+
     closeImage();
 
     // When deleting toolPanelNotebook, pages removal activates notebookPageChanged function

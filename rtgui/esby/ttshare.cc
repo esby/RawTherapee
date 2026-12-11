@@ -171,6 +171,7 @@ TTShare::TTShare() : FoldableToolPanel(this, "ttshare", M("TT_SHARE_LABEL"), fal
   connected = false;
   pending = false;
   focusConnected = false;
+  loading = false;
 
   cbShare = Gtk::manage(new Gtk::CheckButton(M("TT_SHARE_CHANGES")));
   cbShare->set_tooltip_text(M("TT_SHARE_CHANGES_TOOLTIP"));
@@ -238,6 +239,8 @@ TTShare::TTShare() : FoldableToolPanel(this, "ttshare", M("TT_SHARE_LABEL"), fal
 
 TTShare::~TTShare()
 {
+  if (env != nullptr)
+    env->shareBusy = nullptr;
   if ((env != nullptr) && connected)
   {
     paramsConnection.disconnect();
@@ -248,6 +251,19 @@ TTShare::~TTShare()
 void TTShare::deploy()
 {
   FoldableToolPanel::deploy();
+  // a save (Ctrl+S, queue, external editor) waits for the shared changes of the image
+  env->shareBusy = [this]() { return pending || loading; };
+}
+
+// the shared changes of the image are applied: a save waiting for them goes on
+void TTShare::setIdle()
+{
+  if (loading || pending)
+  {
+    loading = false;
+    pending = false;
+  }
+  env->shareIdle.emit();
 }
 
 void TTShare::deployLate()
@@ -478,11 +494,18 @@ void TTShare::loadState()
   if (folder.empty() || !client->isConnected())
   {
     setInfo(M("TT_SHARE_NO_SERVER"));
+    setIdle();
     return;
   }
+  loading = true;
   client->fileGet(file, "share", [this, current, client](bool ok, const std::vector<EsbyVarValue>& fields) {
-    if (!ok || (current != generation))
+    if (current != generation)
       return;
+    if (!ok)
+    {
+      setIdle();
+      return;
+    }
     savedValues.clear();
     for (const EsbyVarValue& f : fields)
     {
@@ -532,8 +555,13 @@ void TTShare::loadState()
     auto init = [this, current, client, lost](const std::map<std::string, double>& extra) {
       client->shareInit(folder, EsbySharedVariables::parentFolder(folder), [this, current, lost, extra](bool ok2, const std::vector<EsbyShareEntry>& entries, bool copied,
                                                              const Glib::ustring& origin) {
-        if (!ok2 || (current != generation))
+        if (current != generation)
           return;
+        if (!ok2)
+        {
+          setIdle();
+          return;
+        }
         Glib::ustring parent = origin.empty() ? Glib::ustring() : Glib::ustring(Glib::path_get_basename(origin));
         Glib::ustring message;
         if (copied)
@@ -546,6 +574,7 @@ void TTShare::loadState()
         if (copied && entries.empty())
           setInfo(message); // nothing applied: the message is shown anyway
         refreshCounts();
+        setIdle();
       });
     };
     // the gaps are read one after the other, then the series is applied
@@ -594,8 +623,11 @@ void TTShare::catchUp(const std::vector<EsbyShareEntry>& entries, bool fromEvent
             return;
           int current = generation;
           env->sharedVariables()->getClient()->shareGet(folder, [this, current](bool ok, const std::vector<EsbyShareEntry>& e) {
-            if (ok && (current == generation))
+            if (current != generation)
+              return;
+            if (ok)
               catchUp(e, false);
+            setIdle(); // applied, or the server did not answer: a save does not wait forever
           });
         });
       return false;

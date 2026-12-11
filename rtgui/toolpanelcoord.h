@@ -567,6 +567,10 @@ public:
     void esbyConnectSignals();
     // the information on the image (button "i" of the editor) is shared by the instances (ui.showInfo)
     void esbyInfoToggled(bool active);
+    // shared changes not applied yet (TTShare): the action (save, queue, external editor) is done once they
+    // are, or after 5 s; true when it waits
+    bool esbyDeferSave(std::function<void()> action);
+    sigc::connection esbySaveIdle, esbySaveTimeout;
     void esbySetInfoListener(std::function<void(bool)> listener) { esbyInfoListener = listener; }
     std::function<void(bool)> esbyInfoListener;
     Gtk::Widget* getToolPage(FoldableToolPanel* tool);

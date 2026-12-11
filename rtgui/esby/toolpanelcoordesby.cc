@@ -997,3 +997,26 @@ void ToolPanelCoordinator::esbySetRawToolsSensitive(bool sensitive)
     if (it != layout.end())
         setSensitive(it->second);
 }
+
+// a save asked while the shared changes of the image are not applied yet (the window just got the focus,
+// the image just opened) would use the parameters before them: it waits for them, at most 5 s
+bool ToolPanelCoordinator::esbyDeferSave(std::function<void()> action)
+{
+    if ((env == nullptr) || !env->shareBusy || !env->shareBusy())
+        return false;
+    esbySaveIdle.disconnect();
+    esbySaveTimeout.disconnect();
+    auto run = [this, action]() {
+        esbySaveIdle.disconnect();
+        esbySaveTimeout.disconnect();
+        // after the end of the current event: the parameters applied have reached the editor
+        Glib::signal_idle().connect_once([action]() { action(); });
+    };
+    esbySaveIdle = env->shareIdle.connect(run);
+    esbySaveTimeout = Glib::signal_timeout().connect([run]() {
+        TT_LOG("esbyDeferSave: shared changes still not applied after 5 s, saved anyway\n");
+        run();
+        return false;
+    }, 5000);
+    return true;
+}
